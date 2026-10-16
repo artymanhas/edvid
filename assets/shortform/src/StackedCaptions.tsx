@@ -44,7 +44,7 @@ const ORANGE = '#ff5200';
 // `const` cannot be referenced before its own declaration runs (TDZ) even at
 // module scope.
 type SfxCfg = {enabled?: boolean; clickVolume?: number; scratchVolume?: number};
-type CapCfg = {stackedOffsetY?: number; fontScale?: number; sfx?: SfxCfg; accent?: string};
+type CapCfg = {stackedOffsetY?: number; fontScale?: number; sfx?: SfxCfg; accent?: string; shadow?: 'forte' | 'destaque'};
 const CAP = ((editData as {captions?: CapCfg}).captions ?? {}) as CapCfg;
 const OFFSET_Y = CAP.stackedOffsetY ?? 0.156; // fraction of height, below center
 const FONT_SCALE = CAP.fontScale ?? 0.8;
@@ -68,9 +68,17 @@ const LINE_STYLES: React.CSSProperties[] = [
   {fontFamily: PLAYFAIR, fontWeight: 900, fontStyle: 'italic', color: ACCENT},
   {fontFamily: POPPINS, fontWeight: 800, fontStyle: 'normal', ...WHITE_GRAD},
 ];
-const SHADOW = 'drop-shadow(0 5px 9px rgba(0,0,0,0.5))';
-const SHADOW_STRONG =
+// `captions.shadow: "forte"` adds a tight dark halo around every glyph so the stack
+// stays legible over white/light clothing (Blackout 2026-10-05: white caption on a
+// white shirt disappeared with the soft default drop-shadow).
+const HALO =
+  'drop-shadow(0 0 1.5px rgba(0,0,0,0.9)) drop-shadow(0 0 5px rgba(0,0,0,0.65)) ';
+const SHADOW_BASE = 'drop-shadow(0 5px 9px rgba(0,0,0,0.5))';
+const SHADOW_STRONG_BASE =
   'drop-shadow(0 5px 10px rgba(0,0,0,0.55)) drop-shadow(0 2px 3px rgba(0,0,0,0.55))';
+// "destaque" puts the halo only on the serif accent line (styleIdx 2); "forte" on every word.
+const haloFor = (styleIdx: number) =>
+  CAP.shadow === 'forte' || (CAP.shadow === 'destaque' && styleIdx === 2) ? HALO : '';
 
 const easeOut = Easing.bezier(0.16, 1, 0.3, 1);
 const stripPunct = (t: string) => t.replace(/[.,!?;:…"'-]/g, '');
@@ -126,7 +134,7 @@ const Cue: React.FC<{cue: CueData; cueDurationFrames: number}> = ({cue, cueDurat
     cOpacity = frame >= cueDurationFrames - 2 ? 0 : 1;
   }
 
-  const wordAnim = (w: Word, strong: boolean) => {
+  const wordAnim = (w: Word, strong: boolean, styleIdx = -1) => {
     const localStart = ((w.fromMs - cue.startMs) / 1000) * fps;
     const enter = Math.max(2, Math.min(ENTER, Math.floor(exitStart - localStart - 1)));
     const p = interpolate(frame, [localStart, localStart + enter], [0, 1], {
@@ -138,7 +146,7 @@ const Cue: React.FC<{cue: CueData; cueDurationFrames: number}> = ({cue, cueDurat
     return {
       opacity: p,
       translate: `0px ${interpolate(p, [0, 1], [46, 0])}px`,
-      filter: `${eb > 0.3 ? `blur(${eb}px) ` : ''}${strong ? SHADOW_STRONG : SHADOW}`,
+      filter: `${eb > 0.3 ? `blur(${eb}px) ` : ''}${haloFor(styleIdx)}${strong ? SHADOW_STRONG_BASE : SHADOW_BASE}`,
       localStart,
     };
   };
@@ -175,7 +183,7 @@ const Cue: React.FC<{cue: CueData; cueDurationFrames: number}> = ({cue, cueDurat
               }}
             >
               {line.map((w, wi) => {
-                const a = wordAnim(w, styleIdx === 1);
+                const a = wordAnim(w, styleIdx === 1, styleIdx);
                 return (
                   <span
                     key={wi}
@@ -199,7 +207,7 @@ const Cue: React.FC<{cue: CueData; cueDurationFrames: number}> = ({cue, cueDurat
     );
   } else if (cue.preset === 'SOLO_BIG') {
     const w = cue.lines[0][0];
-    const a = wordAnim(w, false);
+    const a = wordAnim(w, false, CAP.shadow === 'forte' ? 0 : -1);
     inner = (
       <div
         style={{
@@ -222,7 +230,7 @@ const Cue: React.FC<{cue: CueData; cueDurationFrames: number}> = ({cue, cueDurat
     );
   } else {
     const w = cue.lines[0][0];
-    const a = wordAnim(w, false);
+    const a = wordAnim(w, false, CAP.shadow === 'forte' ? 0 : -1);
     const oStart = a.localStart + 2;
     const oEnd = Math.min(oStart + 10, exitStart - 1, cueDurationFrames - 2);
     const outlineProg = interpolate(frame, [oStart, Math.max(oEnd, oStart + 3)], [0, 1], {

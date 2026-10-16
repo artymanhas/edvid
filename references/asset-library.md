@@ -27,6 +27,7 @@ Folders:
 | Corporate Harmonics_0.58.mp3 | 58.17s | 0.0 dB | corporativo, institucional, elegante, calmo, medio | Motion Array (item source_772) | Motion Array License (assinatura ativa) |
 | Corporate Harmonics_1.49.mp3 | 109.90s | 0.0 dB | corporativo, institucional, elegante, calmo, longo | Motion Array (item source_772) | Motion Array License (assinatura ativa) |
 | MA_Awesomemusic_ModernInterior.mp3 | 100.00s | 0.0 dB | moderno, interior design, ambiente sofisticado, calmo, minimalista | Motion Array (item source_1144839, MA_Awesomemusic) | Motion Array License (assinatura ativa) |
+| Dream Big.mp3 | 119.03s | 0.0 dB | motivacional, energetico, pop instrumental 123bpm, sem voz, drop forte em 15.5s (usar a partir de ~13.5s), reels de curso/chamada de turma | Pasta Sons do Eduardo (Musicas sem direitos) | Sem direitos autorais (biblioteca do Eduardo) — confirmar origem |
 
 ## SFX
 
@@ -35,3 +36,4 @@ Folders:
 | whoosh-transition-1-fs427823.mp3 | 0.80s | -5.0 dB | whoosh curto, bom pra transicao de corte ou entrada de card | https://freesound.org/people/Kinoton/sounds/427823/ | CC0 |
 | applause-fixed.mp3 | 2.85s | 0.0 dB | aplauso curto (2.85s, 44.1kHz mono), reveal/payoff de boa noticia -- USAR VIA mix_sfx.py (ffmpeg), nao via sfxCues do Remotion: nesse projeto o sfxCue silenciosamente nao tocou numa composicao densa (trilha+transicoes+legenda empilhada) | https://freesound.org/people/Sadiquecat/sounds/789030/ (reencoded to 44.1kHz mono) | CC0 |
 | cash-register-2-fs794903.mp3 | 1.41s | -0.4 dB | dinheiro, caixa registradora, reveal de preco/oferta | https://freesound.org/people/modusmogulus/sounds/794903/ | CC0 |
+| Whoosh 7.mp3 | 0.94s | -0.0 dB | whoosh com subida (~170ms ate o pico), entrada de etiqueta/card; pico alto, usar volume ~0.35 | Pasta Sons do Eduardo (efeitos sonoros) | Biblioteca do Eduardo — confirmar origem |

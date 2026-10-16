@@ -63,6 +63,7 @@ Then copy `cut.mp4` into `public/` and generate the data files below.
     // when "stacked": run caption_style.py → public/caption-cues.json, then the
     // stacked style renders (multi-font stack + pencil outline + click/scratch).
     // optional stacked overrides: "stackedOffsetY": 0.156, "fontScale": 0.8,
+    // "shadow": "forte" (dark halo on every word) or "destaque" (halo only on the serif accent line),
     // "sfx": {"enabled": true, "clickVolume": 0.45, "scratchVolume": 0.16}
   },
   "inserts": [                       // rounded-card images, upper zone
