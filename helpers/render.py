@@ -402,7 +402,13 @@ def extract_segment(
         if not keep_resolution:
             # short-form fps: 30 if the source is 30fps+ (natural motion, matches
             # IG/TikTok/Shorts capture), else the 24 standard; longform keeps source.
-            cmd += ["-r", shortform_target_fps(source)]
+            target = shortform_target_fps(source)
+            cmd += ["-r", target]
+            # Pin the picture to an exact frame count. With a 29.97 source,
+            # `-t` + `-r 30` rounds UP and emits one extra frame per segment;
+            # in a J-cut plan those extra frames accumulate (measured +9f /
+            # 300ms by the 15th cut) and the picture drifts behind the voice.
+            cmd += ["-frames:v", str(max(1, round(duration * int(target))))]
     else:
         cmd += ["-vn"]
 
