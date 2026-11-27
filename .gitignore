@@ -1,6 +1,8 @@
 # Secrets
 .env
 .env.local
+.env.soundza.*
+.soundza/
 *.pem
 *.key
 
@@ -71,3 +73,11 @@ templates/
 /references/notas-projeto/
 /.claude/
 /trilha.mp3
+
+# Optional isolated chat runtime
+.chat-venv/
+
+# Local-only: regenerable LUT cache, env backups, CapCut-derived SFX (unclear licence, repo is public)
+assets/luts/_cache/
+.env.bak*
+assets/shortform/public/sfx/capcut/

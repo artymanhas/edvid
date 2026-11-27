@@ -44,13 +44,16 @@ const ORANGE = '#ff5200';
 // `const` cannot be referenced before its own declaration runs (TDZ) even at
 // module scope.
 type SfxCfg = {enabled?: boolean; clickVolume?: number; scratchVolume?: number};
-type CapCfg = {stackedOffsetY?: number; fontScale?: number; sfx?: SfxCfg; accent?: string; shadow?: 'forte' | 'destaque'};
+type CapCfg = {stackedOffsetY?: number; fontScale?: number; soloOutline?: string; sfx?: SfxCfg; accent?: string; shadow?: 'forte' | 'destaque'};
 const CAP = ((editData as {captions?: CapCfg}).captions ?? {}) as CapCfg;
 const OFFSET_Y = CAP.stackedOffsetY ?? 0.156; // fraction of height, below center
 const FONT_SCALE = CAP.fontScale ?? 0.8;
+const OUTLINE_COLORS:Record<string,string> = {green:'#39E508',orange:'#F07A2B',beige:'#D9BC94',matheus:'#EA3401',blackout:'#C9A477',rafaela:'#D4AF37'};
+const OUTLINE_WIDTH = ['matheus','blackout','rafaela'].includes(CAP.soloOutline ?? '') ? 13 : 9;
+const OUTLINE_COLOR = OUTLINE_COLORS[CAP.soloOutline ?? 'green'] ?? OUTLINE_COLORS.green;
 const ACCENT = CAP.accent ?? ORANGE; // Estilo tab colour pick, falls back to the default
 const SFX = CAP.sfx ?? {};
-const SFX_ON = SFX.enabled !== false;
+const SFX_ON = SFX.enabled !== false && !(editData as {soundDesign?:unknown}).soundDesign;
 const CLICK_VOL = SFX.clickVolume ?? 0.45;
 const SCRATCH_VOL = SFX.scratchVolume ?? 0.16;
 
@@ -102,7 +105,7 @@ type CueData = {
   lines: Word[][];
 };
 
-const Cue: React.FC<{cue: CueData; cueDurationFrames: number}> = ({cue, cueDurationFrames}) => {
+const Cue: React.FC<{cue: CueData; cueDurationFrames: number; outlineColor?:string; outlineWidth?:number}> = ({cue, cueDurationFrames, outlineColor=OUTLINE_COLOR, outlineWidth=OUTLINE_WIDTH}) => {
   const frame = useCurrentFrame();
   const {fps, width, height} = useVideoConfig();
 
@@ -239,7 +242,7 @@ const Cue: React.FC<{cue: CueData; cueDurationFrames: number}> = ({cue, cueDurat
     });
     inner = (
       <div style={{position: 'relative', display: 'inline-block'}}>
-        <PencilOutline progress={outlineProg} />
+        <PencilOutline progress={outlineProg} color={outlineColor} strokeWidth={outlineWidth} />
         <span
           style={{
             ...WHITE_GRAD,
@@ -268,9 +271,9 @@ const Cue: React.FC<{cue: CueData; cueDurationFrames: number}> = ({cue, cueDurat
   );
 };
 
-export const StackedCaptions: React.FC = () => {
+export const StackedCaptions: React.FC<{outlineColor?:string; outlineWidth?:number; cueData?:CueData[]; silent?:boolean}> = ({outlineColor, outlineWidth, cueData, silent=false}) => {
   const {fps, durationInFrames} = useVideoConfig();
-  const CUES = cues as unknown as CueData[];
+  const CUES = cueData ?? cues as unknown as CueData[];
   return (
     <AbsoluteFill>
       {CUES.map((cue) => {
@@ -282,11 +285,11 @@ export const StackedCaptions: React.FC = () => {
         const isCircled = cue.preset === 'SOLO_OUTLINE';
         return (
           <Sequence key={cue.i} from={from} durationInFrames={dur} layout="none">
-            <Cue cue={cue} cueDurationFrames={dur} />
-            {SFX_ON && isSolo ? (
+            <Cue cue={cue} cueDurationFrames={dur} outlineColor={outlineColor} outlineWidth={outlineWidth} />
+            {!silent && SFX_ON && isSolo ? (
               <Audio src={staticFile('sfx/caption-click.mp3')} volume={CLICK_VOL} />
             ) : null}
-            {SFX_ON && isCircled ? (
+            {!silent && SFX_ON && isCircled ? (
               <Sequence from={2} layout="none">
                 <Audio src={staticFile('sfx/caption-scratch.mp3')} volume={SCRATCH_VOL} />
               </Sequence>

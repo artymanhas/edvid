@@ -74,8 +74,8 @@ def is_short(t: str) -> bool:
 def load_words(transcript_path: Path) -> list[dict]:
     """Words on the output timeline → [{text, startMs, endMs}], abbreviations fused."""
     raw = [
-        w for w in json.loads(transcript_path.read_text()).get("words", [])
-        if w.get("type") == "word" and w.get("start") is not None
+        w for w in json.loads(transcript_path.read_text(encoding="utf-8")).get("words", [])
+        if w.get("type", "word") == "word" and w.get("start") is not None
     ]
     words: list[dict] = []
     for w in raw:
@@ -213,12 +213,16 @@ def line_styles(lines: list[list[dict]], offset: int):
     n = len(lines)
     serif_i = None
     for i, ln in enumerate(lines):
+        if ln and norm(ln[0]["text"]) in STOP | NEG:
+            continue
         if any(norm(w["text"]) in EMPH for w in ln):
             serif_i = i
             break
     if serif_i is None and n >= 3:
         best = (-1, 0)
         for i, ln in enumerate(lines):
+            if ln and norm(ln[0]["text"]) in STOP | NEG:
+                continue
             for w in ln:
                 t = norm(w["text"])
                 if t in STOP or t in NEG:
@@ -291,6 +295,15 @@ def build_cues(words: list[dict]) -> list[dict]:
     return out
 
 
+def load_glossary_emph(path: Path | None) -> None:
+    if path is None:
+        return
+    glossary = json.loads(path.read_text(encoding="utf-8"))
+    EMPH.update(norm(w) for w in glossary.get("emph", []))
+    STOP.update(norm(w) for w in glossary.get("never_highlight", []))
+    EMPH.difference_update(STOP | NEG)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="→ caption-cues.json (stacked caption style)")
     ap.add_argument("--transcript", type=Path, required=True, help="Transcript of the final cut.mp4")
@@ -298,10 +311,12 @@ def main() -> None:
     ap.add_argument("--lang", default="pt", help="Language hint for accent/negation lists (default pt)")
     ap.add_argument("--emph", default="", help="Comma list of extra accent words for this video")
     ap.add_argument("--solo", default="", help="Comma list of words forced solo + circled (if spoken >= MIN_SOLO_MS)")
+    ap.add_argument("--glossary", type=Path, help="Project brand glossary")
     args = ap.parse_args()
     extra = {norm(x) for x in args.emph.split(",") if x.strip()}
     SOLO.update(norm(x) for x in args.solo.split(",") if x.strip())
     EMPH.update(extra | SOLO)
+    load_glossary_emph(args.glossary)
 
     words = load_words(args.transcript.resolve())
     cues = build_cues(words)

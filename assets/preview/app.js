@@ -1227,12 +1227,13 @@ function renderAccents() {
 
 const accentUsed = () =>
   ACCENT_USERS.headlines.includes(S.style.headline)
-  || ACCENT_USERS.captions.includes(S.style.captions);
+  || ACCENT_USERS.captions.includes(S.style.captions)
+  || (String(S.style.captions).startsWith('premium-') && !!S.style.highlight?.style && S.style.highlight.style !== 'none' && !S.style.highlight.style.startsWith('pencil-'));
 
 function updateAccentNote() {
   const where = [
     ACCENT_USERS.headlines.includes(S.style.headline) && 'na headline',
-    ACCENT_USERS.captions.includes(S.style.captions) && 'na legenda',
+    (ACCENT_USERS.captions.includes(S.style.captions) || (String(S.style.captions).startsWith('premium-') && !!S.style.highlight?.style && S.style.highlight.style !== 'none' && !S.style.highlight.style.startsWith('pencil-'))) && 'na legenda',
   ].filter(Boolean);
   $('accentNote').textContent = where.length
     ? `aplicada ${where.join(' e ')}`
@@ -1368,6 +1369,11 @@ $('setupGo').addEventListener('click', async () => {
     headlineName: styleName('headlines', S.style.headline),
     captions: S.style.captions,
     captionsName: styleName('captions', S.style.captions),
+    motion: S.style.motion,
+    highlight: S.style.highlight,
+    typography: S.style.typography,
+    soloOutline: S.style.soloOutline || 'green',
+    soundDesign: S.style.soundDesign,
     transition: S.style.transition,
     transitionName: styleName('transitions', S.style.transition),
     accent: S.style.accent,

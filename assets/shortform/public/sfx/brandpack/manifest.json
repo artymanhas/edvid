@@ -1,0 +1,44 @@
+{
+  "matheus": {
+    "transition": {
+      "file": "matheus-transition.wav",
+      "duration": 0.42
+    },
+    "highlight": {
+      "file": "matheus-highlight.wav",
+      "duration": 0.18
+    },
+    "pencil": {
+      "file": "matheus-pencil.wav",
+      "duration": 0.28
+    }
+  },
+  "blackout": {
+    "transition": {
+      "file": "blackout-transition.wav",
+      "duration": 0.42
+    },
+    "highlight": {
+      "file": "blackout-highlight.wav",
+      "duration": 0.18
+    },
+    "pencil": {
+      "file": "blackout-pencil.wav",
+      "duration": 0.28
+    }
+  },
+  "rafaela": {
+    "transition": {
+      "file": "rafaela-transition.wav",
+      "duration": 0.42
+    },
+    "highlight": {
+      "file": "rafaela-highlight.wav",
+      "duration": 0.18
+    },
+    "pencil": {
+      "file": "rafaela-pencil.wav",
+      "duration": 0.28
+    }
+  }
+}

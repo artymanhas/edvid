@@ -27,6 +27,8 @@ Can also be imported by render.py: `get_preset(name)` and `auto_grade_for_clip(p
 
 from __future__ import annotations
 
+from gpu_runtime import encoder_args, decoder_args
+
 import argparse
 import json
 import subprocess
@@ -311,9 +313,9 @@ def apply_grade(input_path: Path, output_path: Path, filter_string: str) -> None
         # a 10-bit source into a constant black frame. Same guard as render.py's
         # extract_segment — see the note on the LOG presets above.
         cmd = [
-            "ffmpeg", "-y", "-i", str(input_path),
+            "ffmpeg", "-y", *decoder_args(input_path), "-i", str(input_path),
             "-vf", f"format=yuv420p,{filter_string}",
-            "-c:v", "libx264", "-preset", "fast", "-crf", "18",
+            *encoder_args("composite"),
             "-pix_fmt", "yuv420p",
             "-c:a", "copy",
             "-movflags", "+faststart",
@@ -349,6 +351,9 @@ def render_candidates(video: Path, out_png: Path, spec: str, at: float | None) -
         filt = filt.strip()
         if filt in PRESETS:
             filt = PRESETS[filt]
+        elif filt.startswith("lut:") or ("+" in filt and "=" not in filt):
+            from looks import single_filter  # look de cor (LUT) — ver looks.py
+            filt = single_filter(filt)
         pairs.append((name.strip() or f"cand{len(pairs) + 1}", filt))
     if not pairs:
         sys.exit("--candidates: no candidates parsed")
@@ -389,7 +394,10 @@ def render_candidates(video: Path, out_png: Path, spec: str, at: float | None) -
         try:
             font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 32)
         except OSError:
-            font = ImageFont.load_default()
+            try:
+                font = ImageFont.truetype("arial.ttf", 32)  # Windows
+            except OSError:
+                font = ImageFont.load_default()
         for i, (name, img) in enumerate(tiles):
             cx = (i % cols) * (tile_w + gap)
             cy = (i // cols) * (tile_h + label_h + gap)

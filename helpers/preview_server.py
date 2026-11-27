@@ -27,6 +27,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import atexit
 import array
 import json
 import re
@@ -37,6 +38,11 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+try:
+    from .chat_bridge import ChatBridge
+except ImportError:
+    from chat_bridge import ChatBridge
 
 APP_DIR = Path(__file__).resolve().parent.parent / "assets" / "preview"
 PEAKS_PER_SEC = 40
@@ -54,6 +60,7 @@ MIME = {
     ".mp4": "video/mp4",
     ".mov": "video/quicktime",
     ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
     ".srt": "text/plain; charset=utf-8",
 }
 
@@ -124,6 +131,7 @@ def gen_thumbs(video: Path, out_dir: Path) -> None:
 
 class Handler(BaseHTTPRequestHandler):
     root: Path  # set on the class by main()
+    chat: ChatBridge | None = None
     protocol_version = "HTTP/1.1"
 
     # ---- helpers ----
@@ -198,7 +206,14 @@ class Handler(BaseHTTPRequestHandler):
     # ---- routes ----
     def do_GET(self) -> None:  # noqa: N802
         path = self.path.split("?", 1)[0]
-        if path in ("/", "/index.html"):
+        if path == "/api/chat/state":
+            if not self._chat_origin():
+                self._json({"error": "Acesso permitido apenas pelo editor local."}, 403)
+            elif self.chat:
+                self._json(self.chat.snapshot())
+            else:
+                self._json({"error": "Conversa indisponível neste servidor."}, 503)
+        elif path in ("/", "/index.html"):
             self._send_file(APP_DIR / "index.html")
         elif path.startswith("/assets/"):
             p = self._safe(APP_DIR, path[len("/assets/"):])
@@ -216,6 +231,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": "unknown route"}, 404)
 
     def do_POST(self) -> None:  # noqa: N802
+        if self.path.split("?", 1)[0].startswith("/api/chat/"):
+            self._chat_post()
+            return
         if self.path.split("?", 1)[0] != "/api/save":
             self._json({"error": "unknown route"}, 404)
             return
@@ -236,6 +254,53 @@ class Handler(BaseHTTPRequestHandler):
         tmp.write_text(json.dumps(body, ensure_ascii=False, indent=2))
         tmp.replace(out)
         self._json({"ok": True, "file": str(out)})
+
+    def _chat_origin(self) -> bool:
+        port = self.server.server_port
+        allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        origin = self.headers.get("Origin")
+        return self.headers.get("Host", "") in allowed and (not origin or origin in {"http://" + h for h in allowed})
+
+    def _chat_post(self) -> None:
+        import secrets
+        if not self.chat:
+            self._json({"error": "Conversa indisponível."}, 503)
+            return
+        if not self._chat_origin() or not secrets.compare_digest(self.headers.get("X-Edvid-Token", ""), self.chat.token):
+            self._json({"error": "Reabra a conversa no editor para conectar novamente."}, 403)
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if size < 0 or size > 100000:
+                self._json({"error": "Mensagem muito grande."}, 413)
+                return
+            body = json.loads(self.rfile.read(size) or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError("Pedido inválido.")
+            route = self.path.split("?", 1)[0]
+            if route == "/api/chat/send":
+                context = body.get("context") or {}
+                if not isinstance(context, dict):
+                    raise ValueError("Contexto inválido.")
+                self.chat.send(body.get("provider"), body.get("message"), context)
+            elif route == "/api/chat/interrupt":
+                self.chat.interrupt()
+            elif route == "/api/chat/respond":
+                answers = body.get("answers") or {}
+                if not isinstance(answers, dict):
+                    raise ValueError("Resposta inválida.")
+                self.chat.respond(body.get("id"), body.get("allow") is True, answers)
+            elif route == "/api/chat/new":
+                self.chat.reset(body.get("provider"))
+            elif route == "/api/chat/refresh":
+                self.chat.last_status = 0
+                threading.Thread(target=self.chat.refresh_status, daemon=True).start()
+            else:
+                self._json({"error": "Pedido desconhecido."}, 404)
+                return
+            self._json({"ok": True})
+        except (ValueError, TypeError) as error:
+            self._json({"error": str(error)}, 400)
 
     # ---- dynamic bits ----
     def _state(self) -> None:
@@ -379,6 +444,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Edvid preview interface server")
     ap.add_argument("--root", type=Path, required=True, help="the session <edit> dir")
     ap.add_argument("--port", type=int, default=4820)
+    ap.add_argument("--chat-skill", type=Path, help=argparse.SUPPRESS)
+    ap.add_argument("--chat-runtime", type=Path, help=argparse.SUPPRESS)
     args = ap.parse_args()
 
     root = args.root.resolve()
@@ -389,6 +456,9 @@ def main() -> None:
         raise SystemExit(f"app not found at {APP_DIR}")
 
     Handler.root = root
+    Handler.chat = ChatBridge(root, args.chat_skill, args.chat_runtime)
+    threading.Thread(target=Handler.chat.refresh_status, daemon=True).start()
+    atexit.register(Handler.chat.close)
     srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     print(f"Edvid preview -> http://127.0.0.1:{args.port}  (root: {root})", flush=True)
     srv.serve_forever()

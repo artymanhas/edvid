@@ -6,9 +6,10 @@ import {interpolate, Easing} from 'remotion';
  * `progress` 0..1 controls how much of the loop is inked.
  * Part of the STACKED caption style (see StackedCaptions.tsx).
  */
-export const PencilOutline: React.FC<{progress: number; color?: string}> = ({
+export const PencilOutline: React.FC<{progress: number; color?: string; strokeWidth?:number}> = ({
   progress,
   color = '#39E508',
+  strokeWidth = 9,
 }) => {
   const p = interpolate(progress, [0, 1], [0, 1], {
     extrapolateLeft: 'clamp',
@@ -40,7 +41,7 @@ export const PencilOutline: React.FC<{progress: number; color?: string}> = ({
         d={d}
         fill="none"
         stroke={color}
-        strokeWidth={9}
+        strokeWidth={strokeWidth}
         strokeLinecap="round"
         strokeLinejoin="round"
         vectorEffect="non-scaling-stroke"

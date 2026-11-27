@@ -48,6 +48,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import subprocess
 import sys
@@ -106,7 +107,27 @@ def call_whisperx(
     audio = whisperx.load_audio(str(audio_path))
     model = whisperx.load_model(model_name, device, compute_type=compute_type,
                                 language=language)
-    result = model.transcribe(audio, batch_size=8, language=language)
+    batch_size = 8
+    while True:
+        try:
+            result = model.transcribe(audio, batch_size=batch_size, language=language)
+            break
+        except RuntimeError as error:
+            # Keep CUDA and transcription quality; reduce the working batch
+            # when the 6GB card is shared with the browser or another app.
+            oom = "out of memory" in str(error).lower()
+            if device != "cuda" or not oom or batch_size == 1:
+                raise
+            batch_size = max(1, batch_size // 2)
+            import torch
+            gc.collect(); torch.cuda.empty_cache()
+            print(f"    CUDA: ajustando lote para {batch_size} para caber na memória da placa", flush=True)
+    # Whisper and the alignment model do not need to occupy VRAM together.
+    del model
+    gc.collect()
+    if device == "cuda":
+        import torch
+        torch.cuda.empty_cache()
     detected = result.get("language") or language or ""
 
     aligned_ok = True

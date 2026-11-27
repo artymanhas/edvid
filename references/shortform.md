@@ -200,7 +200,7 @@ An unchecked box is an explicit NO, not a silence. Copy the picks into
 4. **Verify with stills, batched:** `npx remotion still Reels --frame=<n> f.png`
    for the hook still (user approval), then ONE contact sheet for spot checks:
    `contact_sheet.py <render> --times t1 t2 t3 -o sheet.png` — one image, not N.
-5. **Render:** `npx remotion render Reels out/render.mp4`, then loudnorm →
+5. **Render:** `uv run python <skill>/helpers/render_gpu.py <edit>/remotion Reels -o <edit>/remotion/out/render.mp4`, then loudnorm →
    `edit/final.mp4` (see Phase 3).
 
 Never edit `src/Main.tsx`. Bespoke graphics go in `src/CustomGraphics.tsx`
@@ -534,9 +534,11 @@ licensing to the user for logos/celebrities). Keep photographer credits.
 
 ## Phase 3 — soundtrack (short-form)
 
-Ask: **AI-generated** (Treblo), **local file** (copy to `public/trilha.mp3`), or
-check `references/asset-library.md` first for a track Eduardo already sourced
-that fits the mood.
+For **ready-made music and SFX**, prefer the direct Soundza integration in
+`references/soundza.md`: search complete tracks from the video's context,
+audition/select, then download to this project's public folder. Check
+`references/asset-library.md` for an already-sourced track that fits. A local
+file or **AI-generated** track (Treblo) remains available when requested.
 
 **Writing the Treblo prompt — derive it from the video's context, and ask for
 MUSIC, not a texture.** Read the cut transcript: what's the topic, energy and
@@ -584,7 +586,7 @@ setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv[vid];\
                    [2:a]volume=0.0445,afade=t=in:st=0:d=0.4,afade=t=out:st=$FADE:d=1.5[m];\
                    [v][m]amix=inputs=2:duration=first:normalize=0[mix];\
                    [mix]loudnorm=I=-14:TP=-1:LRA=11[out]" \
-  -map "[vid]" -map "[out]" -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p \
+  -map "[vid]" -map "[out]" -c:v h264_nvenc -preset p6 -rc vbr -cq 17 -b:v 0 -pix_fmt yuv420p \
   -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv \
   -c:a aac -b:a 192k -ar 48000 -t "$VD" -movflags +faststart ../final.mp4
 ```
@@ -760,6 +762,7 @@ pelo caminho sem chave e diga o que muda.
 | `PEXELS_API_KEY` | imagens/vídeos ilustrativos | Wikimedia Commons cobre a maioria |
 | `GOOGLE_API_KEY` + `GOOGLE_CSE_ID` | marcas, pessoas e logos específicos | Wikimedia é o fallback |
 | `TREBLO_API_KEY` | trilha sonora composta por IA (Fase 3) | trilha só a partir de arquivo local |
+| `SOUNDZA_API_KEY` | trilhas prontas completas e SFX pela API gratuita; conectar com `soundza_audio.py connect` | busca com dados limitados; download após conexão |
 | `FREESOUND_API_KEY` | busca automática de SFX/música CC0 (`freesound_search.py`) | Eduardo baixa manualmente e eu registro com `register_asset.py` |
 
 ### Como o usuário cria a chave do Treblo (trilha com IA)
@@ -782,3 +785,11 @@ arquivo local — a Fase 3 funciona assim, só não compõe.
 
 A instalação não menciona nenhuma delas de propósito: a edvid não precisa de
 chave para funcionar, e listar chaves no primeiro contato faz parecer que precisa.
+
+## Local extensions
+
+For project glossary correction, word emphasis, video split inserts and social export, read [brand-tools.md](brand-tools.md). Apply confirmed text corrections before caption_style.py.
+
+## Extended visual catalogue
+
+For the six premium caption styles, word highlights, or motion transitions selected in the preview, read [visual-motion-pack.md](visual-motion-pack.md). After creating edit-data.json, apply the saved choices with helpers/apply_visual_style.py before rendering.

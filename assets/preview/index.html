@@ -10,8 +10,10 @@
 <!-- Poppins italic 900 + Playfair italic 900 are NOT decoration here: the caption
      previews render the real template styles, and the stacked style is built out
      of exactly these faces (see STACK_MIXED in StackedCaptions.tsx). -->
-<link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,400;0,600;0,700;0,800;0,900;1,900&family=Playfair+Display:ital,wght@1,900&family=Lora:ital,wght@0,400;0,600;1,400;1,600&family=Libre+Baskerville:wght@700&family=Inter:wght@500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,600;1,700;1,900&family=Playfair+Display:ital,wght@1,600;1,900&family=Lora:ital,wght@0,400;0,600;1,400;1,600&family=Libre+Baskerville:wght@700&family=Inter:wght@500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/motion-styles.css">
+<link rel="stylesheet" href="/assets/chat.css">
 </head>
 <body>
 
@@ -23,7 +25,8 @@
   </div>
   <div class="head-actions">
     <span id="dirtyPill" class="pill hidden"><b id="dirtyCount">0</b> ajuste(s) não salvo(s)</span>
-    <span id="savedPill" class="pill saved hidden">✓ Salvo — peça ao chat para aplicar as alterações. *Se estiver editando no Claude, a aplicação é automática; basta aguardar.</span>
+    <span id="savedPill" class="pill saved hidden">✓ Salvo — aplique os ajustes na conversa.</span>
+    <button id="chatToggle" class="btn ghost" aria-controls="chatDock" aria-expanded="false">Conversa</button>
     <button id="btnDiscard" class="btn ghost hidden">Descartar</button>
     <button id="btnSave" class="btn primary hidden">Salvar ajustes</button>
   </div>
@@ -91,7 +94,7 @@
 
       <div class="setup-actions">
         <textarea id="setupNote" rows="1" placeholder="Observações para a Fase 2 (opcional)"></textarea>
-        <button id="setupGo" class="btn primary">Confirmar e iniciar a Fase 2</button>
+        <button id="setupGo" class="btn primary">Salvar escolhas da Fase 2</button>
       </div>
       <span id="setupSummary" class="setup-summary"></span>
     </div>
@@ -206,5 +209,7 @@
 <div id="toast" class="toast hidden"></div>
 
 <script src="/assets/app.js"></script>
+<script src="/assets/motion-styles.js"></script>
+<script src="/assets/chat.js"></script>
 </body>
 </html>

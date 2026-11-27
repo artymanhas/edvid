@@ -73,6 +73,15 @@ First-time install lives in `install.md`. On cold start just verify:
 
 Helpers live in `helpers/`, resolved relative to this SKILL.md (usually `~/.claude/skills/edvid/` or `~/.codex/skills/edvid/`, or a symlink/junction pointing there). Run them as `uv run python helpers/<name>.py` — a bare `python` misses the `.venv` that `uv sync` builds.
 
+## GPU local — fluxo de desempenho
+
+Leia `references/gpu.md` antes de renderizar. Nesta máquina, priorize CUDA/NVENC/NVDEC
+nas etapas compatíveis. A Fase 2 deve usar `helpers/render_gpu.py <edit>/remotion Reels
+-o <edit>/remotion/out/render.mp4` (ou Longform); ele prepara versões antigas com backup,
+ativa ANGLE/NVENC e preserva componentes personalizados. Render.py, grade.py e
+encode_social.py já fazem a seleção de GPU nas suas etapas. Não troque filtros de cor,
+codec alpha ou qualidade de transcrição apenas para tentar levar tudo à placa.
+
 ## Helpers
 
 Phase 1:
@@ -93,8 +102,27 @@ Phase 1:
 Phase 2/3 helpers (captions, face tracking, image search, music) are listed in
 the track reference you load after the gate.
 
+**Músicas prontas e efeitos do Soundza:** para buscar, ouvir e baixar direto na
+edição, leia `references/soundza.md`. Use `helpers/soundza_audio.py`; a conexão
+gratuita é feita uma vez e compartilhada pelo Edvid, sem passar pelo Lume.
+Selecione faixas completas para trilha, derive o clima do vídeo e salve os
+arquivos na pasta `edit` do projeto. Aplique-os na fase de áudio adequada,
+preservando o gate e a escolha de ficar sem música.
+
 Interface:
 - **`preview_server.py --root <edit> [--port 4820]`** — serves the standard preview interface (see the Preview interface section). App code lives at `assets/preview/` and is IMMUTABLE.
+
+## Conversa integrada (Codex e Claude Code)
+
+O preview inclui o painel **Conversa**, com os dois clientes locais e históricos por projeto.
+Leia `references/chat-integrado.md` para configuração e operação. Quando o pedido vier
+desse painel, o servidor já está aberto: use os arquivos e os helpers sem iniciar outro
+preview ou watchers externos. As respostas, perguntas e aprovações aparecem no editor.
+As conversas internas não compartilham automaticamente o histórico do aplicativo externo.
+O fluxo externo existente continua disponível. Para preparar o suporte opcional ao Claude,
+execute `uv run python helpers/install_chat.py`; ele usa `.chat-venv`, sem alterar as
+dependências de edição. Não configure chaves de API para contas que já estão autenticadas
+nos respectivos clientes.
 
 ## Preview interface (standard — launch it at the start of every edit)
 
@@ -236,6 +264,11 @@ Three things that are not obvious:
 positions. Everything downstream (preview timeline, `segments.json`, Phase-2
 overlays) must index off THAT, not off the sum of the ranges: the J-cut output is
 shorter than `Σ(end−start)`, so summing places every take after the first too late.
+
+## Pacote capcut (cor por look, 31 transições, zoom de ênfase, palavra gigante, sons na batida)
+
+Ler `references/capcut-pack.md`. Resumo: cor = EDL `grade: "match+lut:<look>@0.7"` (`helpers/looks.py --list/--sheet`);
+ritmo = `helpers/capcut_style.py plan --edit-dir <remotion> --nivel leve|medio|forte` antes do render da Fase 2.
 
 ## Color grade
 
@@ -399,3 +432,13 @@ On startup, read it if it exists and summarize the last session in one sentence 
   no one is reading it.
 - Applying `preview_edits.json` blindly — validate new edges against `speech_regions.py` first (flag clipped words to the user).
 - Asking "NORMAL ou LOG?", or assuming the profile without running `detect_color.py`. It reads the answer off the file; ask only on `confidence: low`.
+
+## Local brand and delivery tools
+
+For brand-specific caption corrections, controlled word emphasis, split-screen video inserts, or a social export, read [references/brand-tools.md](references/brand-tools.md). These extend the existing workflow.
+
+## Extended visual catalogue
+
+For the six premium caption styles, large solo-word pencil outlines (green, orange, beige and brand colours), word highlights, motion transitions, or brand sound packs (Matheus, Blackout, Rafaela), read [references/visual-motion-pack.md](references/visual-motion-pack.md). After creating edit-data.json, apply the saved choices with helpers/apply_visual_style.py before rendering.
+
+For sound packs, use `soundDesign` and the installed `SoundDesign.tsx` / `soundPlan.ts`; copy `public/sfx/brandpack/` with the current template. Existing project copies are not automatically updated: inspect their template version and preserve project-specific CustomGraphics, data, timing and media when migrating. Never claim a saved preview choice changed the film until rendered.

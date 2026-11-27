@@ -30,6 +30,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from gpu_runtime import has_nvenc, encoder_args, decoder_args
 
 try:
     from grade import get_preset, auto_grade_for_clip  # same directory
@@ -75,14 +76,7 @@ import functools
 
 @functools.lru_cache(maxsize=1)
 def _has_nvenc() -> bool:
-    try:
-        out = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-encoders"],
-            capture_output=True, text=True, timeout=10,
-        ).stdout
-        return "h264_nvenc" in out
-    except (OSError, subprocess.SubprocessError):
-        return False
+    return has_nvenc()
 
 
 # quality name -> (nvenc preset, nvenc cq, libx264 preset, libx264 crf)
@@ -99,11 +93,7 @@ def video_encoder_args(quality: str) -> list[str]:
     Picks NVENC when this machine has it, libx264 otherwise — never silently
     drops to CPU just because it's simpler; only when the GPU genuinely
     isn't there."""
-    nvenc_preset, cq, x264_preset, crf = _QUALITY_LADDER[quality]
-    if _has_nvenc():
-        return ["-c:v", "h264_nvenc", "-preset", nvenc_preset,
-                "-rc", "vbr", "-cq", cq, "-b:v", "0"]
-    return ["-c:v", "libx264", "-preset", x264_preset, "-crf", crf]
+    return encoder_args(quality)
 
 # -------- Helpers ------------------------------------------------------------
 
@@ -124,6 +114,8 @@ def resolve_grade_filter(grade_field: str | None) -> str:
         return ""
     if grade_field == "auto":
         return "__AUTO__"
+    if "lut:" in grade_field or "match" in grade_field.split("+"):
+        return ""  # resolvido por trecho via looks.segment_filters
     # Preset names are short identifiers, filter strings contain '=' or ','.
     if re.fullmatch(r"[a-zA-Z0-9_\-]+", grade_field):
         try:
@@ -283,6 +275,9 @@ def source_fps(video: Path) -> float:
         return 0.0
 
 
+PROJECT_FPS: str | None = None  # set by main(): one fps for every segment
+
+
 def shortform_target_fps(video: Path) -> str:
     """Short-form render fps as a string for ffmpeg `-r`.
 
@@ -335,6 +330,12 @@ def extract_segment(
         scale = ""  # keep native resolution (longform)
     else:
         scale = "scale=-2:1920" if portrait else "scale=1920:-2"
+    # Anti-alias opt-in (EDL "antialias": true | sigma). A 4K→1080 bicubic shrink
+    # turns fine repeating texture (ribbed knit, stripes) into shimmering moiré;
+    # a light blur at SOURCE resolution before the shrink cut it ~20% on a ribbed
+    # knit (Blackout 23/10/2026) while the texture stayed readable.
+    if scale and ANTIALIAS_SIGMA > 0 and not draft:
+        scale = f"gblur=sigma={ANTIALIAS_SIGMA}," + scale
 
     vf_parts: list[str] = []
     if is_hdr_source(source):
@@ -386,6 +387,7 @@ def extract_segment(
     cmd = [
         "ffmpeg", "-y",
         "-ss", f"{seg_start:.6f}",
+    ] + (decoder_args(source) if streams != "a" else []) + [
         "-i", str(source),
         "-t", f"{duration:.6f}",
     ]
@@ -402,7 +404,7 @@ def extract_segment(
         if not keep_resolution:
             # short-form fps: 30 if the source is 30fps+ (natural motion, matches
             # IG/TikTok/Shorts capture), else the 24 standard; longform keeps source.
-            target = shortform_target_fps(source)
+            target = PROJECT_FPS or shortform_target_fps(source)
             cmd += ["-r", target]
             # Pin the picture to an exact frame count. With a 29.97 source,
             # `-t` + `-r 30` rounds UP and emits one extra frame per segment;
@@ -502,6 +504,18 @@ def extract_all_segments(
     if is_auto:
         print("  (auto-grade per segment: analyzing each range)")
 
+    # Looks de cor / igualar takes (looks.py): "match+lut:rose-editorial@0.6" etc.
+    composite = None
+    try:
+        import looks as _looks
+        if _looks.is_composite(edl.get("grade")):
+            print(f"  (cor: {edl.get('grade')})")
+            composite = _looks.segment_filters(edl["grade"], [
+                (resolve_path(sources[r["source"]], edit_dir), float(r["start"]),
+                 float(r["end"]) - float(r["start"])) for r in ranges])
+    except ImportError:
+        pass
+
     def work(i: int, r: dict) -> Path:
         src_name = r["source"]
         src_path = resolve_path(sources[src_name], edit_dir)
@@ -510,7 +524,9 @@ def extract_all_segments(
         duration = end - start
         out_path = clips_dir / f"seg_{i:02d}_{src_name}.mp4"
 
-        if is_auto:
+        if composite is not None:
+            seg_filter = composite[i]
+        elif is_auto:
             seg_filter, _stats = auto_grade_for_clip(src_path, start=start, duration=duration, verbose=False)
         else:
             seg_filter = resolved
@@ -739,12 +755,25 @@ def extract_and_assemble_jcut(
     print(f"J-cut: áudio entra {cfg['lead_frames']}f ({lead_ms}ms) antes da imagem"
           f"  ({len(plan)} takes, {jobs} paralelos)")
 
+    composite = None
+    try:
+        import looks as _looks
+        if _looks.is_composite(edl.get("grade")):
+            print(f"  (cor: {edl.get('grade')})")
+            composite = dict(zip([p["i"] for p in plan], _looks.segment_filters(edl["grade"], [
+                (p["src"], p["v_in"], p["v_out"] - p["v_in"]) for p in plan])))
+    except ImportError:
+        pass
+
     def work(p: dict) -> dict:
         i, r = p["i"], p["range"]
-        seg_filter = (auto_grade_for_clip(p["src"], start=p["v_in"],
-                                          duration=p["v_out"] - p["v_in"],
-                                          verbose=False)[0]
-                      if is_auto else resolved)
+        if composite is not None:
+            seg_filter = composite[i]
+        else:
+            seg_filter = (auto_grade_for_clip(p["src"], start=p["v_in"],
+                                              duration=p["v_out"] - p["v_in"],
+                                              verbose=False)[0]
+                          if is_auto else resolved)
         gain_db = float(r.get("gain_db", 0.0) or 0.0)
         vpath = clips_dir / f"seg_{i:02d}_{r['source']}_v.mp4"
         apath = clips_dir / f"seg_{i:02d}_{r['source']}_a.wav"
@@ -936,6 +965,8 @@ def measure_loudness(video_path: Path) -> dict[str, str] | None:
 #   6. deesser ................. tame sibilance the presence boost exaggerates
 #   7. alimiter ................ safety ceiling before loudnorm
 # Every value is a starting point — tune per voice/room if the material asks.
+ANTIALIAS_SIGMA = 0.0  # set from the EDL's "antialias" field in main()
+
 VOICE_MASTER_CHAIN = (
     "highpass=f=80,"
     "equalizer=f=200:t=q:w=1.1:g=-2.5,"
@@ -1201,12 +1232,22 @@ def main() -> None:
     edl = json.loads(edl_path.read_text())
     edit_dir = edl_path.parent
     out_path = args.output.resolve()
+    global ANTIALIAS_SIGMA
+    aa = edl.get("antialias")
+    ANTIALIAS_SIGMA = 0.9 if aa is True else float(aa or 0)
 
     # Frame-align every range BEFORE extraction, and persist it: the EDL, the
     # preview timeline and segments.json must all describe the same cut as the
     # rendered file, or anything that has to land on a cut lands beside it.
-    first_src = next(iter(edl.get("sources", {}).values()), None)
-    target_fps = int(shortform_target_fps(Path(first_src))) if (first_src and not args.keep_resolution) else 30
+    # One fps for the whole project. Per-source fps let a 23.976 take encode at 24
+    # and a 29.97 take at 30, and the `-c copy` concat of the two shipped a broken
+    # VFR file: missing frames, a frozen gap and the voice drifting off the picture
+    # (Blackout 26/10/2026). Any 30fps+ source lifts the project to 30.
+    global PROJECT_FPS
+    used = {r["source"] for r in edl.get("ranges", [])}
+    srcs = [Path(p) for k, p in edl.get("sources", {}).items() if k in used]
+    target_fps = (30 if any(shortform_target_fps(s) == "30" for s in srcs) else 24) if (srcs and not args.keep_resolution) else 30
+    PROJECT_FPS = None if args.keep_resolution else str(target_fps)
     snapped = snap_ranges_to_frames(edl, target_fps)
     if snapped:
         edl["total_duration_s"] = round(sum(r["end"] - r["start"] for r in edl["ranges"]), 3)

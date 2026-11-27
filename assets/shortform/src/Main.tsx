@@ -1,3 +1,5 @@
+import {SoundDesign} from './SoundDesign';
+import type {SoundSettings} from './soundPlan';
 /**
  * SHORT-FORM composition (Reels/TikTok/Shorts) — DATA-DRIVEN. DO NOT EDIT.
  *
@@ -31,6 +33,9 @@ import track from '../public/track.json';
 import segData from '../public/segments.json';
 import editData from '../public/edit-data.json';
 import {CustomGraphics} from './CustomGraphics';
+import {PremiumCaptions, PREMIUM_STYLES} from './PremiumCaptions';
+import {MotionTransitions} from './MotionTransitions';
+import {BigWords} from './BigWords';
 import {StackedCaptions} from './StackedCaptions';
 import {ScatterCaptions} from './ScatterCaptions';
 import {SimpleCaptions, SIMPLE_VARIANTS} from './SimpleCaptions';
@@ -63,6 +68,7 @@ export type EditData = {
     // "misto": line 1 light white, line 2 heavy orange.
     style?: 'outline' | 'card' | 'realce' | 'misto';
     fontSizePx?: number;   // auto-fit CEILING (alias of maxFontPx, kept for compat)
+    accent?: string;
     maxFontPx?: number;    // auto-fit ceiling (per-style default)
     safeWidth?: number;    // auto-fit width budget (per-style default)
     strokePx?: number;     // outline: black stroke width (default 12)
@@ -83,7 +89,7 @@ export type EditData = {
     // (serif, lowercase, scattered word-by-word — reads captions.json alone).
     // The three STATIC ones ("simples", "serifada", "classica") live in
     // SimpleCaptions.tsx and take no tunables — they ARE the tuning.
-    style?: 'karaoke' | 'stacked' | 'scatter' | 'simples' | 'serifada' | 'classica';
+    style?: string;
     scatterOffsetY?: number;   // scatter: block centre, fraction of height
     scatterFontSize?: number;  // scatter: ordinary word size (default 58)
     scatterSafeWidth?: number; // scatter: layout width budget (default 940)
@@ -102,17 +108,22 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 const clamp01 = (v: number) => clamp(v, 0, 1);
 
 // SFX played at an appearance (whoosh) or a pop for shapes
-export const Sfx: React.FC<{src: string; volume?: number}> = ({src, volume = 0.09}) => (
-  <Audio src={staticFile(`sfx/${src}`)} volume={volume} />
-);
+export const Sfx: React.FC<{src: string; volume?: number}> = ({src, volume = 0.09}) => {
+  const cfg=(editData as {soundDesign?:SoundSettings}).soundDesign;
+  if(cfg?.mode==='off')return null;
+  // sons do preset capcut (sfx/capcut/…) já vêm com o volume certo do nível — não atenuar de novo
+  const level=cfg&&!src.startsWith('capcut/')?Math.min(.22,volume)*(cfg.volume??.65)*(cfg.mode==='marked'?1:.5):volume;
+  return <Audio src={staticFile(`sfx/${src}`)} volume={level} />;
+};
 
 // ============ DYNAMIC CAMERA (hard zoom on cuts + push-in + eye tracking) ======
 // src defaults to the base cut. frameOffset lets a windowed layer (e.g. a person
 // matte inside a <Sequence>) use the GLOBAL frame for the camera math so it stays
 // aligned with the base. transparent enables ProRes alpha (person matte).
 // children render inside the same transformed space.
-export const DynamicVideo: React.FC<{src?: string; frameOffset?: number; transparent?: boolean; children?: React.ReactNode}> = ({
+export const DynamicVideo: React.FC<{src?: string; frameOffset?: number; transparent?: boolean; muted?: boolean; children?: React.ReactNode}> = ({
   src = 'cut.mp4',
+  muted = false,
   frameOffset = 0,
   transparent = false,
   children,
@@ -148,8 +159,16 @@ export const DynamicVideo: React.FC<{src?: string; frameOffset?: number; transpa
     ty = clamp(ty, height - height * S, 0);
   }
 
+  // Zoom de ênfase + tremida (preset capcut): edit-data.punches = [{at, dur?, scale?, shake?}]
+  // Soco rápido 1→scale em ~3 frames, segura e volta macio; shake = tremida em px (0 = nenhuma).
+  // Em volta do CENTRO e sempre com margem de zoom pra tremida nunca mostrar borda.
+  const [P, shx, shy] = punchAt(frame, fps, width);
+  const outer = P !== 1 || shx || shy
+    ? `translate(${shx.toFixed(2)}px, ${shy.toFixed(2)}px) scale(${P.toFixed(4)})` : undefined;
+
   return (
     <AbsoluteFill>
+      <div style={{width, height, transformOrigin: '50% 45%', transform: outer}}>
       <div
         style={{
           width,
@@ -158,11 +177,36 @@ export const DynamicVideo: React.FC<{src?: string; frameOffset?: number; transpa
           transform: `translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px) scale(${S.toFixed(4)})`,
         }}
       >
-        <OffthreadVideo src={staticFile(src)} transparent={transparent} style={{width, height}} />
+        <OffthreadVideo muted={muted} src={staticFile(src)} transparent={transparent} style={{width, height}} />
         {children}
+      </div>
       </div>
     </AbsoluteFill>
   );
+};
+
+type Punch = {at: number; dur?: number; scale?: number; shake?: number};
+const PUNCHES: Punch[] = ((editData as {punches?: Punch[]}).punches ?? []).filter((p) => Number.isFinite(p.at));
+export const punchAt = (frame: number, fps: number, width: number): [number, number, number] => {
+  let P = 1, sx = 0, sy = 0;
+  for (const p of PUNCHES) {
+    const a = Math.round(p.at * fps);
+    const len = Math.max(4, Math.round((p.dur ?? 0.5) * fps));
+    const t = frame - a;
+    if (t < 0 || t > len) continue;
+    const target = p.scale ?? 1.12;
+    const atk = Math.min(1, t / 3);                                  // soco em 3 frames
+    const rel = t > len * 0.55 ? (t - len * 0.55) / (len * 0.45) : 0;  // volta macia
+    const k = (1 - Math.pow(1 - atk, 3)) * (1 - rel * rel * (3 - 2 * rel));
+    P = Math.max(P, 1 + (target - 1) * k);
+    const amp = (p.shake ?? 0) * k * Math.max(0, 1 - t / (len * 0.6));
+    if (amp > 0) {
+      sx += Math.sin(t * 2.7 + a) * amp;
+      sy += Math.cos(t * 3.3 + a) * amp * 0.7;
+      P = Math.max(P, 1 + (2.2 * amp) / width + 0.01);              // margem: sem borda preta
+    }
+  }
+  return [P, sx, sy];
 };
 
 // ============ BEHIND-THE-SUBJECT (element between person and background) ========
@@ -391,11 +435,13 @@ const Inserts: React.FC = () => {
 
 // ============ SOUNDTRACK (Treblo AI track or a local file) — background bed ====
 const Soundtrack: React.FC = () => {
-  const {durationInFrames} = useVideoConfig();
-  const S = D.soundtrack;
+  const {durationInFrames, fps} = useVideoConfig();
+  const S = D.soundtrack as EditData['soundtrack'] & {startFrom?: number};
   return (
     <Audio
       src={staticFile(S.file)}
+      // startFrom (s): começa a música num ponto escolhido (ex.: o drop), via capcut_style.py
+      trimBefore={S.startFrom ? Math.round(S.startFrom * fps) : undefined}
       volume={(f) =>
         interpolate(f, [0, 10, durationInFrames - 24, durationInFrames], [0, S.volume, S.volume, 0], {
           extrapolateLeft: 'clamp',
@@ -601,9 +647,14 @@ export const Main: React.FC = () => {
       <BehindSubject />
       <Inserts />
       <CustomGraphics />
+      <MotionTransitions />
+      <BigWords />
+      <SoundDesign />
       {D.hook.enabled ? <HookIntro /> : null}
       {D.captions.enabled
-        ? D.captions.style === 'stacked'
+        ? PREMIUM_STYLES.includes(D.captions.style || '')
+          ? <PremiumCaptions />
+          : D.captions.style === 'stacked'
           ? <StackedCaptions />
           : D.captions.style === 'scatter'
             ? <ScatterCaptions />

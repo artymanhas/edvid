@@ -4,6 +4,10 @@ Read this file when the source is horizontal / the user says YouTube, longform,
 tutorial or vlog. Reuses the whole Phase-1 engine and Phase-3 soundtrack —
 what changes is the cut intent, output spec, captions, and the Phase-2 visuals.
 
+For ready-made music and SFX, use the same direct Soundza workflow described
+in `references/soundza.md`. Match the minimum track duration to this edit;
+preserve the existing phase gate, source voice, mix and final loudnorm.
+
 ## Deltas vs short-form
 
 | | Short-form | **Longform** |
@@ -77,7 +81,7 @@ the four layers — graphics **punctuate, they don't saturate**:
 Reuse short-form extras sparingly if a moment calls for it (dynamic camera,
 behind-the-subject) — longform ≠ Reel density. Verify with ONE
 `contact_sheet.py` over the graphic moments, render
-`npx remotion render Longform out/render.mp4`, loudnorm → `edit/final.mp4`.
+`uv run python <skill>/helpers/render_gpu.py <edit>/remotion Longform -o <edit>/remotion/out/render.mp4`, loudnorm → `edit/final.mp4`.
 
 Never edit `src/Main.tsx` — it's data-driven; the JSON is the edit.
 
